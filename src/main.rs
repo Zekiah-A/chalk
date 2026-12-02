@@ -105,6 +105,8 @@ fn configure_site(args: &[String]) -> Result<()> {
 }
 mod browse;
 mod mcp;
+mod mcp_http;
+mod url;
 
 const BANNER: &str = include_str!("../assets/banner.txt");
 
@@ -292,6 +294,29 @@ fn pages(client: &Client, path: &str) -> Result<Vec<Value>> {
             .to_string();
     }
     Ok(output)
+}
+
+fn enrolled_courses(client: &Client) -> Result<Vec<Value>> {
+    let me = get(client, "/learn/api/v1/users/me")?;
+    let user = me["id"].as_str().context("Missing user ID")?;
+    let memberships = pages(
+        client,
+        &format!(
+            "/learn/api/v1/users/{user}/memberships?expand=course.effectiveAvailability&limit=100"
+        ),
+    )?;
+    Ok(memberships
+        .into_iter()
+        .filter_map(|mut membership| membership.get_mut("course").map(Value::take))
+        .filter(|course| course["id"].is_string())
+        .collect())
+}
+
+fn content_children(client: &Client, course: &str, parent: &str) -> Result<Vec<Value>> {
+    pages(
+        client,
+        &format!("/learn/api/v1/courses/{course}/contents/{parent}/children?limit=100"),
+    )
 }
 
 fn login() -> Result<()> {
@@ -508,10 +533,7 @@ fn crawl(
     if !visited.insert(parent.into()) {
         return Ok(());
     }
-    let items = pages(
-        client,
-        &format!("/learn/api/v1/courses/{course}/contents/{parent}/children?limit=100"),
-    )?;
+    let items = content_children(client, course, parent)?;
     for item in items {
         let resource = resource(&item, course, path)?;
         let id = resource.id.clone();
@@ -534,8 +556,23 @@ fn is_container(item: &Value) -> bool {
     )
 }
 
-fn resource(item: &Value, course: &str, path: &str) -> Result<Resource> {
+fn is_document(item: &Value) -> bool {
+    item["contentDetail"]
+        .as_object()
+        .is_some_and(|m| m.values().any(|v| v["isBbPage"] == true))
+}
+
+fn content_url(item: &Value, course: &str) -> Result<String> {
     let base = base();
+    let id = item["id"].as_str().context("Content has no ID")?;
+    Ok(if is_document(item) {
+        format!("{base}/ultra/courses/{course}/document/{id}?view=content")
+    } else {
+        format!("{base}/ultra/courses/{course}/outline?contentId={id}")
+    })
+}
+
+fn resource(item: &Value, course: &str, path: &str) -> Result<Resource> {
     let id = item["id"]
         .as_str()
         .context("Content has no ID")?
@@ -580,14 +617,7 @@ fn resource(item: &Value, course: &str, path: &str) -> Result<Resource> {
         title,
         path: item_path.clone(),
         kind: handler.into(),
-        source: if item["contentDetail"]
-            .as_object()
-            .is_some_and(|m| m.values().any(|v| v["isBbPage"] == true))
-        {
-            format!("{base}/ultra/courses/{course}/document/{id}?view=content")
-        } else {
-            format!("{base}/ultra/courses/{course}/outline?contentId={id}")
-        },
+        source: content_url(item, course)?,
         files,
         html,
         metadata: item.clone(),
@@ -788,13 +818,25 @@ fn main() -> Result<()> {
         println!("{BANNER}");
         println!("chalk {}\n", env!("CARGO_PKG_VERSION"));
         println!(
-            "chalk [browse | grab | login | export | mcp]\n\nNo arguments / browse: navigate course folders, read text, open selected files\nbrowse [--course ID_OR_NAME] [--save-only] [--fresh] [--out DIR]\ngrab: bulk download course files and text for you or an AI agent\nlogin [DOMAIN_OR_HTTPS_URL]: configure your university and sign in (also accepts --url)\nmcp: start the stdio MCP server (sign in first)\nexport --course ID_OR_NAME [--assessment] [--all-announcements] [--out DIR]\n\nBrowsing: Enter selects, type to filter, Esc goes back.\nUse --version to show the installed version.\nSet CHALK_BROWSER to a Chromium/Brave executable if needed."
+            "chalk [browse | grab | login | export | mcp | url]\n\nNo arguments / browse: navigate course folders, read text, open selected files\nbrowse [--course ID_OR_NAME] [--save-only] [--fresh] [--out DIR]\ngrab: bulk download course files and text for you or an AI agent\nlogin [DOMAIN_OR_HTTPS_URL]: configure your university and sign in (also accepts --url)\nmcp: start the stdio MCP server (sign in first)\nmcp --http [--port PORT]: serve read-only MCP on loopback, default port 8765\nexport --course ID_OR_NAME [--assessment] [--all-announcements] [--out DIR]\nurl [--course ID_OR_NAME [--path TITLE]... [--week NUMBER_OR_DATE]]: print one Blackboard URL\n\nBrowsing: Enter selects, type to filter, Esc goes back.\nUse --version to show the installed version.\nSet CHALK_BROWSER to a Chromium/Brave executable if needed."
         );
         return Ok(());
     }
+    if let [command, flags @ ..] = args.as_slice()
+        && command == "url"
+    {
+        return url::print(flags);
+    }
     configure_site(&args)?;
     if args.first().is_some_and(|a| a == "mcp") {
-        return mcp::serve();
+        return match &args[1..] {
+            [] => mcp::serve(),
+            [http] if http == "--http" => mcp_http::serve(8765),
+            [http, flag, port] if http == "--http" && flag == "--port" => {
+                mcp_http::serve(port.parse().context("Invalid MCP port")?)
+            }
+            _ => bail!("Use chalk mcp [--http [--port PORT]]"),
+        };
     }
     if args.first().is_some_and(|a| a == "login") {
         return login();
@@ -811,19 +853,7 @@ fn main() -> Result<()> {
     }
     let cookies: Vec<Cookie> = serde_json::from_slice(&fs::read(session)?)?;
     let client = client(&cookies)?;
-    let me = get(&client, "/learn/api/v1/users/me")?;
-    let user = me["id"].as_str().context("Missing user ID")?;
-    let memberships = pages(
-        &client,
-        &format!(
-            "/learn/api/v1/users/{user}/memberships?expand=course.effectiveAvailability&limit=100"
-        ),
-    )?;
-    let courses: Vec<_> = memberships
-        .iter()
-        .filter_map(|m| m.get("course"))
-        .filter(|c| c["id"].is_string())
-        .collect();
+    let courses = enrolled_courses(&client)?;
     ensure!(!courses.is_empty(), "No courses returned");
     let flag = |name: &str| -> Option<String> {
         args.windows(2).find(|p| p[0] == name).map(|p| p[1].clone())
@@ -858,7 +888,7 @@ fn main() -> Result<()> {
                 "Course must match exactly one entry; found {}",
                 matches.len()
             );
-            Ok(Some(*matches[0].1))
+            Ok(Some(matches[0].1))
         } else {
             let labels: Vec<_> = labels.iter().map(|s| browse::label(s)).collect();
             first_menu(|| {
@@ -867,7 +897,7 @@ fn main() -> Result<()> {
                     .items(&labels)
                     .report(false)
                     .interact_opt()?
-                    .map(|index| courses[index]))
+                    .map(|index| &courses[index]))
             })
         }
     };

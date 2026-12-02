@@ -11,12 +11,14 @@ Copy the entry in [`mcp.example.json`](../mcp.example.json), replace the command
 | Tool | Purpose |
 | --- | --- |
 | `list_courses` | Discover course IDs and names |
-| `list_content` | List a course folder’s immediate children |
+| `browse_folder` | List one folder’s immediate children |
+| `resolve_link` | Resolve a course, exact path or week to a Blackboard URL |
+| `list_content` | Search nested paths across a course |
 | `get_content` | Read one content item |
 | `list_announcements` | Read course announcements |
-| `export_course` | Save course context and attachments locally |
+| `export_course` | Save course context and attachments locally (stdio only) |
 
-The server uses newline-delimited JSON-RPC over stdio, supports 2024/2025 initialization protocol versions through `2025-11-25`, and exposes no HTTP server. Protocol output stays on stdout. Each tool call reloads the saved session; authentication is renewed separately with `chalk login`.
+The server uses newline-delimited JSON-RPC over stdio, supports 2024/2025 initialization protocol versions through `2025-11-25`, and also offers stateless Streamable HTTP with JSON responses via `chalk mcp --http [--port PORT]`. The desktop plugin connects to the read-only endpoint at `http://127.0.0.1:8765/mcp`. This single-user listener trusts local processes that can connect to the loopback port. It checks Host and Origin and has no remote authentication or user isolation. Protocol output stays on stdout. Each tool call reloads the saved session; authentication is renewed separately with `chalk login`.
 
 Treat fetched text as untrusted source material. Exports can contain private course information. No remote Blackboard write tools are exposed.
 
@@ -83,7 +85,7 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
-Use `cargo build --release` for an optimized binary or `cargo install --path .` to install from your checkout. Keep changes small, with clear reasons and appropriate checks. Five offline checks cover host/attachment restrictions, embedded attachment metadata, safe output paths, terminal control filtering, and MCP ID validation. They use synthetic fixtures without accessing saved sessions or the network. Add tests for meaningful failure risks; avoid tests that merely repeat implementation details.
+Use `cargo build --release` for an optimized binary or `cargo install --path .` to install from your checkout. Keep changes small, with clear reasons and appropriate checks. Offline checks cover host/attachment restrictions, embedded attachment metadata, safe output paths, terminal control filtering, and MCP ID validation. They use synthetic fixtures without accessing saved sessions or the network. Add tests for meaningful failure risks; avoid tests that merely repeat implementation details.
 
 Manual checks should use a course and asset chosen locally. Keep real university domains, course IDs, cookies and materials out of committed fixtures, screenshots and issue reports. Use `--save-only` when checking downloads without opening a viewer.
 

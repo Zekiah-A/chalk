@@ -1,0 +1,11 @@
+[Unit]
+Description=Chalk local Blackboard MCP server
+
+[Service]
+ExecStart=%h/.local/bin/chalk mcp --http
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

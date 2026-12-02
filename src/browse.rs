@@ -23,11 +23,7 @@ enum Kind {
 
 fn kind(item: &Value) -> Kind {
     let handler = item["contentHandler"].as_str().unwrap_or("");
-    if item["contentDetail"]
-        .as_object()
-        .is_some_and(|m| m.values().any(|v| v["isBbPage"] == true))
-        || handler == "resource/x-bb-document"
-    {
+    if is_document(item) || handler == "resource/x-bb-document" {
         Kind::Document
     } else if is_container(item) {
         Kind::Folder
@@ -100,13 +96,7 @@ struct Session<'a> {
 impl Session<'_> {
     fn children(&mut self, id: &str) -> Result<Vec<Value>> {
         cached(&mut self.children, id, || {
-            pages(
-                self.client,
-                &format!(
-                    "/learn/api/v1/courses/{}/contents/{id}/children?limit=100",
-                    self.course
-                ),
-            )
+            content_children(self.client, self.course, id)
         })
     }
     fn item(&mut self, id: &str) -> Result<Value> {

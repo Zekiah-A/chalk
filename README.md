@@ -12,7 +12,7 @@ Your courses, without the maze. Browse Blackboard, read announcements, open lect
 
 ## Get started
 
-**Early alpha:** [download for Linux x64](https://github.com/Zekiah-A/chalk/releases/tag/v0.1.0-alpha.1). Extract the archive and open a terminal in the extracted folder. You’ll need Brave or Chromium and a viewer for your lecture files.
+**Early alpha:** [download for Linux x64](https://github.com/Zekiah-A/chalk/releases/tag/v0.1.0-alpha.2). Extract the archive and open a terminal in the extracted folder. You’ll need Brave or Chromium and a viewer for your lecture files.
 
 ```sh
 ./chalk login learn.youruni.ac.uk
@@ -30,6 +30,10 @@ To bulk download Blackboard context—for studying, an assignment, or an AI agen
 Choose your course, filter the resources, and tick what you want. Chalk saves the files and readable text together. Give your AI tool the export folder, starting with `CONTEXT.md`.
 
 You can also choose **Export this section** or **Export this item** while browsing.
+
+## Use @Chalk in ChatGPT desktop
+
+Ask “@Chalk find the slides for week 3” or “@Chalk what did my lecturer announce?” The desktop plugin reads Blackboard through your local Chalk service. [Install the local plugin](docs/usage.md#chatgpt-desktop-work-mode).
 
 ## Find your way
 

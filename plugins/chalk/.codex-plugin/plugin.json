@@ -1,0 +1,13 @@
+{
+  "name": "chalk",
+  "version": "0.1.0",
+  "description": "Read your Blackboard modules, announcements and learning materials through your locally signed-in Chalk service.",
+  "requires_local_executor": true,
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Chalk",
+    "shortDescription": "Find and read your Blackboard course materials",
+    "defaultPrompt": ["Find my lecture slides", "What did my lecturer announce?"]
+  }
+}

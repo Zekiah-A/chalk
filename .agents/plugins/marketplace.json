@@ -1,0 +1,12 @@
+{
+  "name": "chalk-local",
+  "interface": { "displayName": "Chalk local plugins" },
+  "plugins": [
+    {
+      "name": "chalk",
+      "source": { "source": "local", "path": "./plugins/chalk" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Education"
+    }
+  ]
+}
